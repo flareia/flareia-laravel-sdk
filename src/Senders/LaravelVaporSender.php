@@ -2,14 +2,15 @@
 
 namespace FlareIA\Sdk\Laravel\Senders;
 
-use FlareIA\Sdk\Laravel\Jobs\SendFlareIAPayload;
+use FlareIA\Sdk\Laravel\Outbox\OutboxStore;
 use FlareIA\Sdk\Laravel\Support\Configuration;
 use FlareIA\Sdk\Senders\Sender;
 
 /**
  * Queues FlareIA ingest payloads so shipping survives Lambda freeze-after-response.
  * Mirrors Spatie\LaravelFlare\Senders\LaravelVaporSender:
- * errors stay sync by default; traces/logs go to the queue.
+ * errors stay sync by default; traces, logs and security events are stored
+ * in flareia_outbox and the queue receives only that row id.
  */
 class LaravelVaporSender implements Sender
 {
@@ -58,24 +59,7 @@ class LaravelVaporSender implements Sender
             return;
         }
 
-        $job = new SendFlareIAPayload(
-            $this->senderClass,
-            $this->senderConfig,
-            $endpoint,
-            $apiKey,
-            $payload,
-        );
-
-        if ($this->connection !== null && $this->connection !== '') {
-            $job->onConnection($this->connection);
-        }
-
-        $queue = Configuration::resolveSenderQueue($this->queue, $this->connection);
-        if ($queue !== null && $queue !== '') {
-            $job->onQueue($queue);
-        }
-
-        dispatch($job);
+        (new OutboxStore)->storeAndQueue($endpoint, $payload, $this->connection, $this->queue);
     }
 
     protected function shouldQueue(string $endpoint): bool

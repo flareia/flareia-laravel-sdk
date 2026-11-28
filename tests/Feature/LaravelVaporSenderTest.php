@@ -5,7 +5,9 @@ use FlareIA\Sdk\Laravel\Tests\TestCase;
 uses(TestCase::class);
 
 use FlareIA\Sdk\Laravel\FlareIAServiceProvider;
+use FlareIA\Sdk\Laravel\Jobs\DeliverFlareiaOutbox;
 use FlareIA\Sdk\Laravel\Jobs\SendFlareIAPayload;
+use FlareIA\Sdk\Laravel\Models\FlareiaOutbox;
 use FlareIA\Sdk\Laravel\Senders\LaravelBrefSender;
 use FlareIA\Sdk\Laravel\Senders\LaravelHttpSender;
 use FlareIA\Sdk\Laravel\Senders\LaravelVaporSender;
@@ -51,14 +53,18 @@ it('queues traces and logs but sends errors synchronously by default', function 
     $sender->post('https://flare.test/api/v1/traces', 'key', ['resourceSpans' => []]);
     $sender->post('https://flare.test/api/v1/logs', 'key', ['resourceLogs' => []]);
 
-    Queue::assertPushed(SendFlareIAPayload::class, 2);
-    Queue::assertPushed(SendFlareIAPayload::class, function (SendFlareIAPayload $job) {
-        return str_contains($job->endpoint, '/traces')
+    Queue::assertPushed(DeliverFlareiaOutbox::class, 2);
+    Queue::assertPushed(DeliverFlareiaOutbox::class, function (DeliverFlareiaOutbox $job) {
+        $serialized = serialize($job);
+
+        return str_contains($job->outbox->endpoint, '/traces')
+            && $job->outbox->payload === ['resourceSpans' => []]
             && $job->queue === 'flareia'
-            && $job->connection === 'sqs';
+            && $job->connection === 'sqs'
+            && ! str_contains($serialized, 'resourceSpans');
     });
-    Queue::assertPushed(SendFlareIAPayload::class, function (SendFlareIAPayload $job) {
-        return str_contains($job->endpoint, '/logs');
+    Queue::assertPushed(DeliverFlareiaOutbox::class, function (DeliverFlareiaOutbox $job) {
+        return str_contains($job->outbox->endpoint, '/logs');
     });
 
     Http::assertSent(fn ($request) => str_contains($request->url(), '/errors'));
@@ -124,7 +130,7 @@ it('LaravelBrefSender queues traces and logs but sends errors synchronously by d
     $sender->post('https://flare.test/api/v1/traces', 'key', ['resourceSpans' => []]);
     $sender->post('https://flare.test/api/v1/logs', 'key', ['resourceLogs' => []]);
 
-    Queue::assertPushed(SendFlareIAPayload::class, 2);
+    Queue::assertPushed(DeliverFlareiaOutbox::class, 2);
     Http::assertSent(fn ($request) => str_contains($request->url(), '/errors'));
 });
 
@@ -156,9 +162,10 @@ it('maps sender queue default to the full SQS URL on Bref', function () {
 
     $sender->post('https://flare.test/api/v1/security', 'key', ['events' => []]);
 
-    Queue::assertPushed(SendFlareIAPayload::class, function (SendFlareIAPayload $job) {
+    Queue::assertPushed(DeliverFlareiaOutbox::class, function (DeliverFlareiaOutbox $job) {
         return $job->queue === 'https://sqs.sa-east-1.amazonaws.com/123456789012/revisia-jobs'
-            && $job->connection === 'sqs';
+            && $job->connection === 'sqs'
+            && FlareiaOutbox::query()->whereKey($job->outbox->getKey())->exists();
     });
 });
 

@@ -5,6 +5,7 @@ namespace FlareIA\Sdk\Laravel;
 use FlareIA\Sdk\Api;
 use FlareIA\Sdk\Laravel\AttributesProviders\LaravelRequestAttributesProvider;
 use FlareIA\Sdk\Laravel\AttributesProviders\LaravelUserAttributesProvider;
+use FlareIA\Sdk\Laravel\Console\DispatchFlareiaOutboxCommand;
 use FlareIA\Sdk\Laravel\Console\SendTestEventCommand;
 use FlareIA\Sdk\Laravel\Http\Middleware\RecordSecurityRequest;
 use FlareIA\Sdk\Laravel\Http\Middleware\SecurityHoneypot;
@@ -24,6 +25,7 @@ use FlareIA\Sdk\Support\PayloadCensor;
 use FlareIA\Sdk\Support\SecureBaseUrl;
 use FlareIA\Sdk\Support\StacktraceBuilder;
 use FlareIA\Sdk\Tracer;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 
 class FlareIAServiceProvider extends ServiceProvider
@@ -79,6 +81,14 @@ class FlareIAServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('flareia:dispatch-outbox')
+                ->everyMinute()
+                ->withoutOverlapping();
+        });
+
         if ($this->app->runningInConsole()) {
             $this->publishes([
                 __DIR__.'/../config/flareia.php' => config_path('flareia.php'),
@@ -86,6 +96,7 @@ class FlareIAServiceProvider extends ServiceProvider
 
             $this->commands([
                 SendTestEventCommand::class,
+                DispatchFlareiaOutboxCommand::class,
             ]);
         }
 

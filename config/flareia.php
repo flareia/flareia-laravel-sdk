@@ -31,6 +31,13 @@ return [
     'timeout' => (int) env('FLAREIA_TIMEOUT', 2),
 
     /*
+    | Optional. Empty uses tenancy.database.central_connection when that
+    | connection exists, otherwise the default database connection.
+    | The migration is loaded by the package and runs with php artisan migrate.
+    */
+    'outbox_connection' => env('FLAREIA_OUTBOX_CONNECTION'),
+
+    /*
     |--------------------------------------------------------------------------
     | Sender
     |--------------------------------------------------------------------------

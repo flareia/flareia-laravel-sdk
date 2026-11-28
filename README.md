@@ -27,6 +27,8 @@ php artisan flareia:test
 
 Defina `FLAREIA_API_KEY` no `.env`.
 
+Traces, logs e eventos de segurança enfileirados são gravados em `flareia_outbox`. A fila recebe só o id da linha; o worker lê o JSON e faz o POST. A migration entra sozinha no `php artisan migrate`. Com tenancy, a tabela fica na conexão central (`tenancy.database.central_connection`). `flareia:dispatch-outbox` republica linhas que não chegaram à fila e corre a cada minuto pelo scheduler da aplicação.
+
 Com o SDK ativo, eventos de segurança (Laravel) podem ser enviados ao FlareIA por defeito, sem incluir palavras-passe. Visibilidade no painel e privacidade: [documentação de segurança](https://flareia.com.br/docs/produto/seguranca-laravel).
 
 Documentação completa: [flareia.com.br/docs/sdks/laravel](https://flareia.com.br/docs/sdks/laravel).

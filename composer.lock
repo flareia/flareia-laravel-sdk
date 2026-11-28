@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ac5d2c3c6b59181fbdb63892b485100e",
+    "content-hash": "bd113341cc2953be7d539fc9d4d6ba99",
     "packages": [
         {
             "name": "brick/math",
@@ -513,11 +513,17 @@
         },
         {
             "name": "flareia/php-sdk",
-            "version": "0.1.0",
+            "version": "0.1.4",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/flareia/flareia-php-sdk.git",
+                "reference": "d27b758837c6cccb0758adfa8d7a3e1e5ea363b2"
+            },
             "dist": {
-                "type": "path",
-                "url": "../flareia-php-sdk",
-                "reference": "538698074b0d0f2eacff877a37e8570c74c72af9"
+                "type": "zip",
+                "url": "https://api.github.com/repos/flareia/flareia-php-sdk/zipball/d27b758837c6cccb0758adfa8d7a3e1e5ea363b2",
+                "reference": "d27b758837c6cccb0758adfa8d7a3e1e5ea363b2",
+                "shasum": ""
             },
             "require": {
                 "ext-json": "*",
@@ -529,6 +535,7 @@
                     "FlareIA\\Sdk\\": "src/"
                 }
             },
+            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "MIT"
             ],
@@ -541,11 +548,11 @@
             "description": "Report exceptions from plain PHP applications to FlareIA.",
             "homepage": "https://flareia.com.br",
             "support": {
+                "issues": "https://github.com/flareia/flareia-php-sdk/issues",
                 "source": "https://github.com/flareia/flareia-php-sdk"
             },
-            "transport-options": {
-                "relative": true
-            }
+            "time": "2026-11-17T03:15:56+00:00",
+            "published-time": "2026-11-17T03:17:10+00:00"
         },
         {
             "name": "fruitcake/php-cors",
@@ -9890,5 +9897,5 @@
         "php": "^8.2"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

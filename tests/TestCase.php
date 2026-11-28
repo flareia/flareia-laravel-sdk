@@ -3,10 +3,13 @@
 namespace FlareIA\Sdk\Laravel\Tests;
 
 use FlareIA\Sdk\Laravel\FlareIAServiceProvider;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Orchestra\Testbench\TestCase as OrchestraTestCase;
 
 abstract class TestCase extends OrchestraTestCase
 {
+    use RefreshDatabase;
+
     protected function getPackageProviders($app): array
     {
         return [
