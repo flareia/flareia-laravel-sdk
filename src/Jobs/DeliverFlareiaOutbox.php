@@ -2,6 +2,7 @@
 
 namespace FlareIA\Sdk\Laravel\Jobs;
 
+use DateTimeInterface;
 use FlareIA\Sdk\Laravel\Models\FlareiaOutbox;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -21,15 +22,28 @@ class DeliverFlareiaOutbox implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $tries = 3;
+    /**
+     * Bref counts every release() as an attempt. The overlap lock releases
+     * the job while another delivery is posting, so a fixed try count fails
+     * the message before it ever reaches the ingest. Real HTTP failures are
+     * capped by maxExceptions; the lock wait is capped by retryUntil().
+     */
+    public int $maxExceptions = 5;
 
-    public int $timeout = 30;
+    public int $timeout = 90;
+
+    public bool $failOnTimeout = true;
 
     public bool $deleteWhenMissingModels = true;
 
     public function __construct(
         public FlareiaOutbox $outbox,
     ) {}
+
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addHours(6);
+    }
 
     /**
      * @return list<int>

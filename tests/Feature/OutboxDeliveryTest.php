@@ -18,10 +18,15 @@ it('delivers one outbox row at a time', function () {
         'payload' => ['resourceSpans' => []],
     ]);
 
-    $middleware = (new DeliverFlareiaOutbox($outbox))->middleware();
+    $job = new DeliverFlareiaOutbox($outbox);
+    $middleware = $job->middleware();
 
     expect($middleware)->toHaveCount(1)
-        ->and($middleware[0])->toBeInstanceOf(WithoutOverlapping::class);
+        ->and($middleware[0])->toBeInstanceOf(WithoutOverlapping::class)
+        ->and($job->maxExceptions)->toBe(5)
+        ->and($job->failOnTimeout)->toBeTrue()
+        ->and($job->timeout)->toBeGreaterThan(30)
+        ->and($job->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addHour()->getTimestamp());
 });
 
 it('posts the stored json and deletes the row', function () {
