@@ -4,6 +4,8 @@ namespace FlareIA\Sdk\Laravel\Recorders;
 
 use FlareIA\Sdk\Laravel\Security\SecurityPayloadBuffer;
 use FlareIA\Sdk\Laravel\Security\SecurityTransmitter;
+use FlareIA\Sdk\Laravel\Support\AuthIdentifierResolver;
+use FlareIA\Sdk\Laravel\Support\AuthMethodDetector;
 use FlareIA\Sdk\Laravel\Support\ClientIp;
 use FlareIA\Sdk\Laravel\Support\SecurityIdentifier;
 use FlareIA\Sdk\Support\PayloadCensor;
@@ -13,6 +15,7 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Request;
 
@@ -25,30 +28,82 @@ class SecurityRecorder
         protected SecurityPayloadBuffer $buffer,
         protected SecurityTransmitter $transmitter,
         protected PayloadCensor $censor,
+        protected AuthIdentifierResolver $identifierResolver,
+        protected AuthMethodDetector $authMethodDetector,
     ) {}
 
     public function register(Dispatcher $events): void
     {
         $events->listen(Failed::class, function (Failed $e): void {
             $credentials = is_array($e->credentials) ? $e->credentials : [];
-            [$identifier, $loginField] = $this->loginIdentifierFromCredentials($credentials);
+            [$identifier, $loginField] = $this->identifierResolver->fromCredentials($credentials);
 
             if ($identifier === null) {
                 $request = request();
                 if ($request !== null) {
-                    [$identifier, $loginField] = $this->loginIdentifierFromCredentials(
-                        $request->only(['email', 'username', 'login']),
-                    );
+                    [$identifier, $loginField] = $this->identifierResolver->fromRequest($request, $e->guard);
                 }
             }
 
-            $this->recordAuthEvent('auth.failed', is_string($identifier) ? $identifier : null, $loginField);
+            $this->recordAuthEvent(
+                'auth.failed',
+                is_string($identifier) ? $identifier : null,
+                $loginField,
+                $e->guard,
+            );
         });
-        $events->listen(Login::class, fn () => $this->recordAuthEvent('auth.login', $this->identifierFromRequest()));
-        $events->listen(Logout::class, fn () => $this->recordAuthEvent('auth.logout', $this->identifierFromRequest()));
-        $events->listen(Lockout::class, fn () => $this->recordAuthEvent('auth.lockout', $this->identifierFromRequest()));
-        $events->listen(PasswordReset::class, fn (PasswordReset $e) => $this->recordAuthEvent('auth.password_reset', $e->user->getEmailForPasswordReset() ?? null));
-        $events->listen(Registered::class, fn (Registered $e) => $this->recordAuthEvent('auth.registered', $e->user->getEmail() ?? (string) $e->user->getAuthIdentifier()));
+
+        $events->listen(Login::class, function (Login $e): void {
+            [$identifier, $loginField] = $this->identifierResolver->fromUser($e->user);
+            if ($identifier === null) {
+                [$identifier, $loginField] = $this->identifierResolver->fromRequest(request(), $e->guard);
+            }
+
+            $this->recordAuthEvent(
+                'auth.login',
+                $identifier,
+                $loginField,
+                $e->guard,
+                $e->user,
+            );
+        });
+
+        $events->listen(Logout::class, function (Logout $e): void {
+            [$identifier, $loginField] = $this->identifierResolver->fromUser($e->user);
+            if ($identifier === null) {
+                [$identifier, $loginField] = $this->identifierResolver->fromRequest(request(), $e->guard);
+            }
+
+            $this->recordAuthEvent(
+                'auth.logout',
+                $identifier,
+                $loginField,
+                $e->guard,
+                $e->user,
+            );
+        });
+
+        $events->listen(Lockout::class, fn () => $this->recordAuthEvent(
+            'auth.lockout',
+            ...$this->lockoutIdentity(),
+        ));
+
+        $events->listen(PasswordReset::class, function (PasswordReset $e): void {
+            [$identifier] = $this->identifierResolver->fromUser($e->user);
+            $identifier ??= $e->user->getEmailForPasswordReset() ?? null;
+
+            $this->recordAuthEvent(
+                'auth.password_reset',
+                is_string($identifier) ? $identifier : null,
+                is_string($identifier) ? 'email' : null,
+            );
+        });
+
+        $events->listen(Registered::class, function (Registered $e): void {
+            [$identifier, $loginField] = $this->identifierResolver->fromUser($e->user);
+
+            $this->recordAuthEvent('auth.registered', $identifier, $loginField);
+        });
 
         foreach ([
             'Laravel\Fortify\Events\TwoFactorAuthenticationFailed',
@@ -56,30 +111,27 @@ class SecurityRecorder
             'Illuminate\Auth\Events\OtherDeviceLogout',
         ] as $class) {
             if (class_exists($class)) {
-                $events->listen($class, fn () => $this->recordAuthEvent($this->typeFromClass($class), $this->identifierFromRequest()));
+                $events->listen($class, fn () => $this->recordAuthEvent(
+                    $this->typeFromClass($class),
+                    ...$this->lockoutIdentity(),
+                ));
             }
         }
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string, 2: ?string, 3: null}
+     */
+    protected function lockoutIdentity(): array
+    {
+        [$identifier, $loginField] = $this->identifierResolver->fromRequest(request());
+
+        return [is_string($identifier) ? $identifier : null, $loginField, null, null];
     }
 
     /**
      * @param  array<string, mixed>  $context
      */
-    /**
-     * @param  array<string, mixed>  $credentials
-     * @return array{0: ?string, 1: ?string}
-     */
-    protected function loginIdentifierFromCredentials(array $credentials): array
-    {
-        foreach (['email', 'username', 'login'] as $key) {
-            $value = $credentials[$key] ?? null;
-            if (is_string($value) && $value !== '') {
-                return [$value, $key];
-            }
-        }
-
-        return [null, null];
-    }
-
     public function recordCustom(string $type, array $context = []): void
     {
         if (! config('flareia.security.enabled', true)) {
@@ -97,31 +149,50 @@ class SecurityRecorder
             ? $context['login_field']
             : null;
 
-        $event = $this->buildEvent($type, $identifier, $loginField);
+        $guard = isset($context['guard']) && is_string($context['guard']) ? $context['guard'] : null;
+        $authMethod = isset($context['auth_method']) && is_string($context['auth_method'])
+            ? $context['auth_method']
+            : null;
+
+        $event = $this->buildEvent($type, $identifier, $loginField, $guard, $authMethod);
         $this->transmitter->send(['events' => [$event], 'buckets' => []]);
     }
 
-    protected function recordAuthEvent(string $type, ?string $identifier, ?string $loginField = null): void
-    {
+    protected function recordAuthEvent(
+        string $type,
+        ?string $identifier,
+        ?string $loginField = null,
+        ?string $guard = null,
+        ?Authenticatable $user = null,
+    ): void {
         if (! config('flareia.security.enabled', true)) {
             return;
         }
 
-        $event = $this->buildEvent($type, $identifier, $loginField);
+        $authMethod = $this->authMethodDetector->detect(request(), $guard, $user, $type);
+
+        $event = $this->buildEvent($type, $identifier, $loginField, $guard, $authMethod);
         $this->buffer->pushEvent($event);
         $payload = $this->buffer->drain();
         $payload['events'] = [$event];
         $this->transmitter->send($payload);
     }
 
-    protected function buildEvent(string $type, ?string $identifier, ?string $loginField = null): array
-    {
+    protected function buildEvent(
+        string $type,
+        ?string $identifier,
+        ?string $loginField = null,
+        ?string $guard = null,
+        ?string $authMethod = null,
+    ): array {
         $request = request();
         $route = $request?->route();
         $routeName = $route?->getName();
 
         if ($loginField === null && $request !== null) {
-            [, $loginField] = $this->loginIdentifierFromCredentials($request->only(['email', 'username', 'login']));
+            [, $loginField] = $this->identifierResolver->fromCredentials(
+                $request->only($this->identifierResolver->identifierAttributes()),
+            );
         }
 
         return [
@@ -134,22 +205,9 @@ class SecurityRecorder
             'identifier_hash' => SecurityIdentifier::hash($identifier),
             'identifier_mask' => SecurityIdentifier::mask($identifier),
             'login_field' => $loginField,
+            'guard' => $guard,
+            'auth_method' => $authMethod,
         ];
-    }
-
-    protected function identifierFromRequest(): ?string
-    {
-        $request = request();
-        if ($request === null) {
-            return null;
-        }
-
-        [$identifier] = $this->loginIdentifierFromCredentials($request->only(['email', 'username', 'login']));
-        if (is_string($identifier)) {
-            return $identifier;
-        }
-
-        return $request->user()?->getAuthIdentifier();
     }
 
     protected function shortUserAgent(?Request $request): ?string

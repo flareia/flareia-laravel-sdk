@@ -83,10 +83,12 @@ return [
     'recorders' => [
         'query' => env('FLAREIA_RECORD_QUERIES', true),
         'job' => env('FLAREIA_RECORD_JOBS', true),
+        'request' => env('FLAREIA_RECORD_REQUESTS', true),
     ],
 
     'security' => [
         'enabled' => env('FLAREIA_SECURITY_ENABLED', true),
+        'identifier_attributes' => ['email', 'username', 'login'],
         'honeypot' => env('FLAREIA_SECURITY_HONEYPOT', false),
         'honeypot_paths' => [
             'wp-login.php',

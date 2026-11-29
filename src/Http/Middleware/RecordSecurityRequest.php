@@ -54,27 +54,25 @@ class RecordSecurityRequest
         $sensitive = $this->isSensitivePath($path);
         $scanner = $this->isScanner($request);
 
-        $this->incrementBucket($window, 'ip', $ip, $request->method(), $route, $sensitive, $scanner);
+        $this->incrementBucket($window, 'ip', $ip, $request->method(), $route, $sensitive, $scanner, $status);
 
         if ($uaFamily !== null) {
-            $this->incrementBucket($window, 'user_agent', $uaFamily, $request->method(), $route, $sensitive, $scanner);
+            $this->incrementBucket($window, 'user_agent', $uaFamily, $request->method(), $route, $sensitive, $scanner, $status);
         }
 
-        $this->incrementBucket($window, 'route', $route, $request->method(), $route, $sensitive, $scanner);
+        $this->incrementBucket($window, 'route', $route, $request->method(), $route, $sensitive, $scanner, $status);
 
         $statusClass = (int) ($status / 100).'xx';
-        $this->incrementBucket($window, 'status_class', $statusClass, $request->method(), $route, $sensitive, $scanner);
+        $this->incrementBucket($window, 'status_class', $statusClass, $request->method(), $route, $sensitive, $scanner, $status);
 
-        if (in_array($status, [401, 403, 419, 429], true)) {
-            $this->incrementBucket($window, 'status_exact', (string) $status, $request->method(), $route, $sensitive, $scanner);
-        }
+        $this->incrementBucket($window, 'status_exact', (string) $status, $request->method(), $route, $sensitive, $scanner, $status);
 
         if ($sensitive) {
-            $this->incrementBucket($window, 'sensitive_route', $path, $request->method(), $route, true, $scanner);
+            $this->incrementBucket($window, 'sensitive_route', $path, $request->method(), $route, true, $scanner, $status);
         }
 
         if ($scanner) {
-            $this->incrementBucket($window, 'scanner', $uaFamily ?? 'empty', $request->method(), $route, $sensitive, true);
+            $this->incrementBucket($window, 'scanner', $uaFamily ?? 'empty', $request->method(), $route, $sensitive, true, $status);
         }
     }
 
@@ -86,6 +84,7 @@ class RecordSecurityRequest
         string $route,
         bool $sensitive,
         bool $scanner,
+        int $statusCode,
     ): void {
         $request = request();
         $ip = $request ? ClientIp::fromRequest($request) : null;
@@ -100,6 +99,7 @@ class RecordSecurityRequest
             'ip' => $ip,
             'sensitive_route' => $sensitive,
             'scanner' => $scanner,
+            'status_code' => $statusCode,
         ]);
     }
 

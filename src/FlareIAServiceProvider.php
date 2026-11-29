@@ -11,6 +11,7 @@ use FlareIA\Sdk\Laravel\Http\Middleware\RecordSecurityRequest;
 use FlareIA\Sdk\Laravel\Http\Middleware\SecurityHoneypot;
 use FlareIA\Sdk\Laravel\Recorders\JobRecorder;
 use FlareIA\Sdk\Laravel\Recorders\QueryRecorder;
+use FlareIA\Sdk\Laravel\Recorders\RequestRecorder;
 use FlareIA\Sdk\Laravel\Recorders\SecurityRecorder;
 use FlareIA\Sdk\Laravel\Recorders\TimelineRecorder;
 use FlareIA\Sdk\Laravel\Security\SecurityPayloadBuffer;
@@ -26,6 +27,10 @@ use FlareIA\Sdk\Support\SecureBaseUrl;
 use FlareIA\Sdk\Support\StacktraceBuilder;
 use FlareIA\Sdk\Tracer;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 
 class FlareIAServiceProvider extends ServiceProvider
@@ -114,13 +119,21 @@ class FlareIAServiceProvider extends ServiceProvider
             $this->app->make(JobRecorder::class)->register();
         }
 
+        if (config('flareia.recorders.request', true)) {
+            $this->app->make(RequestRecorder::class)->register();
+        }
+
         if (config('flareia.security.enabled', true)) {
-            $this->app->make(SecurityRecorder::class)->register($this->app['events']);
+            $this->app->make(SecurityRecorder::class)->register(
+                $this->app->make(Dispatcher::class),
+            );
 
-            $this->app->make(\Illuminate\Contracts\Http\Kernel::class)
-                ->prependMiddleware(SecurityHoneypot::class);
+            $kernel = $this->app->make(HttpKernelContract::class);
+            if ($kernel instanceof HttpKernel) {
+                $kernel->prependMiddleware(SecurityHoneypot::class);
+            }
 
-            $router = $this->app['router'];
+            $router = $this->app->make(Router::class);
             $router->pushMiddlewareToGroup('web', RecordSecurityRequest::class);
             $router->pushMiddlewareToGroup('api', RecordSecurityRequest::class);
         }
