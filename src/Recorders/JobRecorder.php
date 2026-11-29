@@ -2,6 +2,9 @@
 
 namespace FlareIA\Sdk\Laravel\Recorders;
 
+use FlareIA\Sdk\Laravel\Jobs\DeliverFlareiaOutbox;
+use FlareIA\Sdk\Laravel\Jobs\SendErrorReport;
+use FlareIA\Sdk\Laravel\Jobs\SendFlareIAPayload;
 use FlareIA\Sdk\Spans\Span;
 use FlareIA\Sdk\Tracer;
 use Illuminate\Queue\Events\JobExceptionOccurred;
@@ -42,6 +45,10 @@ class JobRecorder
 
     private function recordAndFlush(object $job, string $connectionName, bool $failed): void
     {
+        if ($this->isIngestDelivery($job->resolveName())) {
+            return;
+        }
+
         $jobId = $job->getJobId();
         $startNano = $this->startedAt[$jobId] ?? null;
         unset($this->startedAt[$jobId]);
@@ -64,5 +71,18 @@ class JobRecorder
         ));
 
         $this->tracer->flush();
+    }
+
+    /**
+     * Delivering a report must not record and flush another report.
+     * That second request is what arrives while the ingest is still busy.
+     */
+    private function isIngestDelivery(string $name): bool
+    {
+        return in_array($name, [
+            DeliverFlareiaOutbox::class,
+            SendFlareIAPayload::class,
+            SendErrorReport::class,
+        ], true);
     }
 }

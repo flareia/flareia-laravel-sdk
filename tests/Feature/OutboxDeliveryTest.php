@@ -7,9 +7,22 @@ uses(TestCase::class);
 use FlareIA\Sdk\Laravel\Jobs\DeliverFlareiaOutbox;
 use FlareIA\Sdk\Laravel\Models\FlareiaOutbox;
 use FlareIA\Sdk\Laravel\Support\OutboxConnection;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+
+it('delivers one outbox row at a time', function () {
+    $outbox = FlareiaOutbox::query()->create([
+        'endpoint' => 'https://flare.test/api/v1/traces',
+        'payload' => ['resourceSpans' => []],
+    ]);
+
+    $middleware = (new DeliverFlareiaOutbox($outbox))->middleware();
+
+    expect($middleware)->toHaveCount(1)
+        ->and($middleware[0])->toBeInstanceOf(WithoutOverlapping::class);
+});
 
 it('posts the stored json and deletes the row', function () {
     Http::fake([

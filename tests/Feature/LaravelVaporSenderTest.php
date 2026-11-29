@@ -4,6 +4,7 @@ use FlareIA\Sdk\Laravel\Tests\TestCase;
 
 uses(TestCase::class);
 
+use FlareIA\Sdk\Laravel\FlareIA;
 use FlareIA\Sdk\Laravel\FlareIAServiceProvider;
 use FlareIA\Sdk\Laravel\Jobs\DeliverFlareiaOutbox;
 use FlareIA\Sdk\Laravel\Jobs\SendFlareIAPayload;
@@ -90,11 +91,9 @@ it('never queues while running in the console so flareia:test stays synchronous'
     Http::assertSentCount(1);
 });
 
-it('retries a trace report when the server is briefly unavailable', function () {
+it('does not retry a 503 because the origin is still busy with the first body', function () {
     Http::fake([
-        'https://flare.test/api/v1/traces' => Http::sequence()
-            ->push(['message' => 'unavailable'], 503)
-            ->push(['ok' => true], 202),
+        'https://flare.test/api/v1/traces' => Http::response(['message' => 'unavailable'], 503),
     ]);
 
     (new LaravelHttpSender(timeout: 2))->post(
@@ -103,7 +102,31 @@ it('retries a trace report when the server is briefly unavailable', function () 
         ['resourceSpans' => []],
     );
 
-    Http::assertSentCount(2);
+    Http::assertSentCount(1);
+});
+
+it('keeps the exception and drops timeline entries that would be rejected as too large', function () {
+    Http::fake([
+        '*' => Http::response(['id' => '1'], 202),
+    ]);
+
+    $glow = [
+        'type' => 'query',
+        'sql' => str_repeat('x', 5000),
+        'message' => str_repeat('y', 5000),
+    ];
+
+    app(FlareIA::class)->report(
+        new RuntimeException('boom-keeps'),
+        ['glows' => array_fill(0, 80, $glow)],
+    );
+
+    Http::assertSent(function ($request) {
+        $body = $request->body();
+
+        return strlen($body) <= 240_000
+            && str_contains($body, 'boom-keeps');
+    });
 });
 
 it('does not retry a payload the server rejected as too large', function () {

@@ -72,7 +72,7 @@ class FlareIA
             'occurred_at' => now()->toIso8601String(),
         ];
 
-        $this->send($payload);
+        $this->send($this->fitErrorPayload($payload));
     }
 
     /**
@@ -124,7 +124,7 @@ class FlareIA
             'occurred_at' => now()->toIso8601String(),
         ];
 
-        $this->send($payload);
+        $this->send($this->fitErrorPayload($payload));
     }
 
     public static function handles(Exceptions $exceptions): void
@@ -135,6 +135,41 @@ class FlareIA
             // unhandled, as opposed to a developer's explicit ->report() call.
             app(self::class)->report($e, handled: false);
         });
+    }
+
+    /**
+     * The ingest rejects an error above 256 KB. The exception and the stack
+     * stay; only the oldest timeline entries are removed until the body fits.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    protected function fitErrorPayload(array $payload): array
+    {
+        $limit = 240_000;
+        $encoded = json_encode($payload);
+
+        if (! is_string($encoded) || strlen($encoded) <= $limit) {
+            return $payload;
+        }
+
+        $glows = $payload['context']['glows'] ?? null;
+
+        if (! is_array($glows)) {
+            return $payload;
+        }
+
+        while ($glows !== []) {
+            array_shift($glows);
+            $payload['context']['glows'] = array_values($glows);
+            $encoded = json_encode($payload);
+
+            if (! is_string($encoded) || strlen($encoded) <= $limit) {
+                return $payload;
+            }
+        }
+
+        return $payload;
     }
 
     protected function send(array $payload): void

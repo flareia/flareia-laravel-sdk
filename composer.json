@@ -1,6 +1,6 @@
 {
     "name": "flareia/laravel-sdk",
-    "version": "0.2.3",
+    "version": "0.2.4",
     "description": "Reports exceptions from a Laravel application to a FlareIA instance.",
     "type": "library",
     "license": "MIT",
