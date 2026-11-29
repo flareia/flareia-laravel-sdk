@@ -33,6 +33,7 @@ class DispatchFlareiaOutboxCommand extends Command
         $queue = isset($senderConfig['queue']) ? (string) $senderConfig['queue'] : null;
 
         FlareiaOutbox::query()
+            ->select('id')
             ->whereNull('queued_at')
             ->where('created_at', '<=', now()->subSeconds(30))
             ->where(function ($query): void {
@@ -41,9 +42,13 @@ class DispatchFlareiaOutboxCommand extends Command
             })
             ->orderBy('created_at')
             ->limit(100)
-            ->get()
-            ->each(function (FlareiaOutbox $record) use ($store, $queueConnection, $queue): void {
-                $store->queue($record, $queueConnection !== '' ? $queueConnection : null, $queue !== '' ? $queue : null);
+            ->pluck('id')
+            ->each(function (string $id) use ($store, $queueConnection, $queue): void {
+                $store->queue(
+                    FlareiaOutbox::query()->getModel()->newFromBuilder(['id' => $id]),
+                    $queueConnection !== '' ? $queueConnection : null,
+                    $queue !== '' ? $queue : null,
+                );
             });
 
         return self::SUCCESS;

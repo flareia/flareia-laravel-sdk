@@ -46,7 +46,7 @@ class OutboxStore
         }
 
         try {
-            $job = new DeliverFlareiaOutbox($record->fresh() ?? $record);
+            $job = new DeliverFlareiaOutbox($record);
 
             if (is_string($connection) && $connection !== '') {
                 $job->onConnection($connection);

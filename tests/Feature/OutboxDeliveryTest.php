@@ -7,6 +7,7 @@ uses(TestCase::class);
 use FlareIA\Sdk\Laravel\Jobs\DeliverFlareiaOutbox;
 use FlareIA\Sdk\Laravel\Models\FlareiaOutbox;
 use FlareIA\Sdk\Laravel\Support\OutboxConnection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -109,6 +110,13 @@ it('does not throw when the outbox table is missing', function () {
 it('republishes rows that never reached the queue', function () {
     Queue::fake();
 
+    $sweepSql = '';
+    DB::listen(function ($query) use (&$sweepSql): void {
+        if (str_contains($query->sql, 'order by')) {
+            $sweepSql = $query->sql;
+        }
+    });
+
     $pending = FlareiaOutbox::query()->create([
         'endpoint' => 'https://flare.test/api/v1/traces',
         'payload' => ['resourceSpans' => [['kept' => true]]],
@@ -124,5 +132,7 @@ it('republishes rows that never reached the queue', function () {
     $this->artisan('flareia:dispatch-outbox')->assertSuccessful();
 
     Queue::assertPushed(DeliverFlareiaOutbox::class, 1);
-    expect($pending->fresh()->queued_at)->not->toBeNull();
+    expect($pending->fresh()->queued_at)->not->toBeNull()
+        ->and($sweepSql)->toContain('"id"')
+        ->and($sweepSql)->not->toContain('payload');
 });
