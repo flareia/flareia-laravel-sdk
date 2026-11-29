@@ -23,11 +23,13 @@ class JobRecorder
 
     public function __construct(
         private Tracer $tracer,
+        private JobMetrics $jobMetrics,
     ) {}
 
     public function register(): void
     {
         Event::listen(JobProcessing::class, function (JobProcessing $event): void {
+            $this->jobMetrics->begin();
             $this->startedAt[$event->job->getJobId()] = (int) (microtime(true) * 1_000_000_000);
         });
 
@@ -45,32 +47,36 @@ class JobRecorder
 
     private function recordAndFlush(object $job, string $connectionName, bool $failed): void
     {
-        if ($this->isIngestDelivery($job->resolveName())) {
-            return;
+        try {
+            if ($this->isIngestDelivery($job->resolveName())) {
+                return;
+            }
+
+            $jobId = $job->getJobId();
+            $startNano = $this->startedAt[$jobId] ?? null;
+            unset($this->startedAt[$jobId]);
+
+            $endNano = (int) (microtime(true) * 1_000_000_000);
+
+            $this->tracer->record(new Span(
+                traceId: $this->tracer->currentTraceId(),
+                spanId: Tracer::newSpanId(),
+                parentSpanId: null,
+                name: $job->resolveName(),
+                type: 'job',
+                startTimeUnixNano: $startNano ?? $endNano,
+                endTimeUnixNano: $endNano,
+                attributes: [
+                    'messaging.destination.name' => $job->getQueue(),
+                    'messaging.system' => $connectionName,
+                    'error' => $failed,
+                ],
+            ));
+
+            $this->tracer->flush();
+        } finally {
+            $this->jobMetrics->end();
         }
-
-        $jobId = $job->getJobId();
-        $startNano = $this->startedAt[$jobId] ?? null;
-        unset($this->startedAt[$jobId]);
-
-        $endNano = (int) (microtime(true) * 1_000_000_000);
-
-        $this->tracer->record(new Span(
-            traceId: $this->tracer->currentTraceId(),
-            spanId: Tracer::newSpanId(),
-            parentSpanId: null,
-            name: $job->resolveName(),
-            type: 'job',
-            startTimeUnixNano: $startNano ?? $endNano,
-            endTimeUnixNano: $endNano,
-            attributes: [
-                'messaging.destination.name' => $job->getQueue(),
-                'messaging.system' => $connectionName,
-                'error' => $failed,
-            ],
-        ));
-
-        $this->tracer->flush();
     }
 
     /**

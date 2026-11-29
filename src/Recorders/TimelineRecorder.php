@@ -20,6 +20,7 @@ class TimelineRecorder
 
     public function __construct(
         private ErrorTimeline $timeline,
+        private JobMetrics $jobMetrics,
     ) {}
 
     public function register(): void
@@ -51,6 +52,10 @@ class TimelineRecorder
         });
 
         DB::listen(function (QueryExecuted $query): void {
+            if ($this->jobMetrics->only()) {
+                return;
+            }
+
             $this->timeline->query(
                 $query->sql,
                 $query->bindings,

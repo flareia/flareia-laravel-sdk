@@ -16,11 +16,16 @@ class QueryRecorder
 {
     public function __construct(
         private Tracer $tracer,
+        private JobMetrics $jobMetrics,
     ) {}
 
     public function register(): void
     {
         DB::listen(function (QueryExecuted $query): void {
+            if ($this->jobMetrics->only()) {
+                return;
+            }
+
             $endNano = (int) (microtime(true) * 1_000_000_000);
             $startNano = $endNano - (int) ($query->time * 1_000_000);
 

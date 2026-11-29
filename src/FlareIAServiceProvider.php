@@ -9,6 +9,8 @@ use FlareIA\Sdk\Laravel\Console\DispatchFlareiaOutboxCommand;
 use FlareIA\Sdk\Laravel\Console\SendTestEventCommand;
 use FlareIA\Sdk\Laravel\Http\Middleware\RecordSecurityRequest;
 use FlareIA\Sdk\Laravel\Http\Middleware\SecurityHoneypot;
+use FlareIA\Sdk\Laravel\Recorders\ErrorTimeline;
+use FlareIA\Sdk\Laravel\Recorders\JobMetrics;
 use FlareIA\Sdk\Laravel\Recorders\JobRecorder;
 use FlareIA\Sdk\Laravel\Recorders\QueryRecorder;
 use FlareIA\Sdk\Laravel\Recorders\RequestRecorder;
@@ -76,6 +78,8 @@ class FlareIAServiceProvider extends ServiceProvider
         });
 
         $this->app->singleton(Tracer::class);
+        $this->app->singleton(JobMetrics::class);
+        $this->app->singleton(ErrorTimeline::class);
 
         $this->app->singleton(SecurityPayloadBuffer::class);
         $this->app->singleton(SecurityTransmitter::class);
