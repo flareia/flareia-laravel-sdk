@@ -21,19 +21,40 @@ class LaravelHttpSender implements Sender
 
     public function post(string $endpoint, string $apiKey, array $payload): void
     {
-        try {
-            $response = Http::withHeader('x-api-token', $apiKey)
-                ->timeout($this->timeout)
-                ->post($endpoint, $payload);
+        $attempts = 3;
 
-            if ($response->failed()) {
-                Log::channel(config('logging.default'))
-                    ->debug('FlareIA: failed to report to '.$this->logHost($endpoint), ['status' => $response->status()]);
+        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+            try {
+                $response = Http::withHeader('x-api-token', $apiKey)
+                    ->timeout($this->timeout)
+                    ->post($endpoint, $payload);
+
+                if ($response->successful()) {
+                    return;
+                }
+
+                if (! $this->shouldRetry($response->status()) || $attempt === $attempts) {
+                    Log::channel(config('logging.default'))
+                        ->debug('FlareIA: failed to report to '.$this->logHost($endpoint), ['status' => $response->status()]);
+
+                    return;
+                }
+            } catch (Throwable $e) {
+                if ($attempt === $attempts) {
+                    Log::channel(config('logging.default'))
+                        ->debug('FlareIA: failed to report to '.$this->logHost($endpoint), ['exception' => $e->getMessage()]);
+
+                    return;
+                }
             }
-        } catch (Throwable $e) {
-            Log::channel(config('logging.default'))
-                ->debug('FlareIA: failed to report to '.$this->logHost($endpoint), ['exception' => $e->getMessage()]);
+
+            usleep(250_000 * $attempt);
         }
+    }
+
+    private function shouldRetry(int $status): bool
+    {
+        return in_array($status, [408, 429, 500, 502, 503, 504], true);
     }
 
     private function logHost(string $endpoint): string

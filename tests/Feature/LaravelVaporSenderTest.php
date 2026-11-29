@@ -90,6 +90,36 @@ it('never queues while running in the console so flareia:test stays synchronous'
     Http::assertSentCount(1);
 });
 
+it('retries a trace report when the server is briefly unavailable', function () {
+    Http::fake([
+        'https://flare.test/api/v1/traces' => Http::sequence()
+            ->push(['message' => 'unavailable'], 503)
+            ->push(['ok' => true], 202),
+    ]);
+
+    (new LaravelHttpSender(timeout: 2))->post(
+        'https://flare.test/api/v1/traces',
+        'key',
+        ['resourceSpans' => []],
+    );
+
+    Http::assertSentCount(2);
+});
+
+it('does not retry a payload the server rejected as too large', function () {
+    Http::fake([
+        '*' => Http::response(['message' => 'Payload too large.'], 413),
+    ]);
+
+    (new LaravelHttpSender(timeout: 2))->post(
+        'https://flare.test/api/v1/traces',
+        'key',
+        ['resourceSpans' => []],
+    );
+
+    Http::assertSentCount(1);
+});
+
 it('SendFlareIAPayload posts through LaravelHttpSender', function () {
     Http::fake([
         '*' => Http::response(['ok' => true], 200),
