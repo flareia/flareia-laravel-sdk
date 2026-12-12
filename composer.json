@@ -1,6 +1,6 @@
 {
     "name": "flareia/laravel-sdk",
-    "version": "0.2.6",
+    "version": "0.2.7",
     "description": "Reports exceptions from a Laravel application to a FlareIA instance.",
     "type": "library",
     "license": "MIT",
@@ -24,6 +24,9 @@
         "orchestra/testbench": "^10.0",
         "pestphp/pest": "^3.0",
         "pestphp/pest-plugin-laravel": "^3.0"
+    },
+    "suggest": {
+        "mongodb/laravel-mongodb": "Required to store the outbox on a MongoDB connection (^5.0)."
     },
     "autoload": {
         "psr-4": {

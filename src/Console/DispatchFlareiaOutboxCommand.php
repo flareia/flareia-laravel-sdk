@@ -32,7 +32,7 @@ class DispatchFlareiaOutboxCommand extends Command
         $queueConnection = isset($senderConfig['connection']) ? (string) $senderConfig['connection'] : null;
         $queue = isset($senderConfig['queue']) ? (string) $senderConfig['queue'] : null;
 
-        FlareiaOutbox::query()
+        FlareiaOutbox::outboxQuery()
             ->select('id')
             ->whereNull('queued_at')
             ->where('created_at', '<=', now()->subSeconds(30))
@@ -45,7 +45,7 @@ class DispatchFlareiaOutboxCommand extends Command
             ->pluck('id')
             ->each(function (string $id) use ($store, $queueConnection, $queue): void {
                 $store->queue(
-                    FlareiaOutbox::query()->getModel()->newFromBuilder(['id' => $id]),
+                    FlareiaOutbox::outboxQuery()->getModel()->newFromBuilder(['id' => $id]),
                     $queueConnection !== '' ? $queueConnection : null,
                     $queue !== '' ? $queue : null,
                 );

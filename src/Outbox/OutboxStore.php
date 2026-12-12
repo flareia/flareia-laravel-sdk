@@ -16,7 +16,7 @@ class OutboxStore
     public function storeAndQueue(string $endpoint, array $payload, ?string $connection, ?string $queue): void
     {
         try {
-            $record = FlareiaOutbox::query()->create([
+            $record = FlareiaOutbox::outboxQuery()->create([
                 'endpoint' => $endpoint,
                 'payload' => $payload,
             ]);
@@ -33,7 +33,7 @@ class OutboxStore
 
     public function queue(FlareiaOutbox $record, ?string $connection, ?string $queue): void
     {
-        $claimed = FlareiaOutbox::query()
+        $claimed = FlareiaOutbox::outboxQuery()
             ->whereKey($record->getKey())
             ->whereNull('queued_at')
             ->update([
@@ -60,7 +60,7 @@ class OutboxStore
 
             dispatch($job);
         } catch (Throwable $exception) {
-            FlareiaOutbox::query()->whereKey($record->getKey())->update(['queued_at' => null]);
+            FlareiaOutbox::outboxQuery()->whereKey($record->getKey())->update(['queued_at' => null]);
 
             Log::warning('FlareIA could not queue the outbox payload.', [
                 'id' => (string) $record->getKey(),
